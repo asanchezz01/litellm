@@ -1,1 +1,0 @@
-{"nodes": [{"id": "$graphify-root$_tests_e2e_claude_code_prompt_caching_1h_init_py", "label": "__init__.py", "file_type": "code", "source_file": "tests/e2e/claude_code/prompt_caching_1h/__init__.py", "source_location": "L1"}], "edges": [], "raw_calls": []}

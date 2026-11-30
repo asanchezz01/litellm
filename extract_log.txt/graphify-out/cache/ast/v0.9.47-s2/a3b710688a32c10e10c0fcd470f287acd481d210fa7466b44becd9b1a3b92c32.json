@@ -1,1 +1,0 @@
-{"nodes": [{"id": "$graphify-root$_tests_e2e_claude_code_long_context_1m_init_py", "label": "__init__.py", "file_type": "code", "source_file": "tests/e2e/claude_code/long_context_1m/__init__.py", "source_location": "L1"}], "edges": [], "raw_calls": []}
