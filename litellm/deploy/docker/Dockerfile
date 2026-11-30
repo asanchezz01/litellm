@@ -30,17 +30,11 @@ RUN curl -fsSL -o openssl.tar.gz "https://github.com/openssl/openssl/releases/do
     ln -s /etc/ssl/cert.pem /etc/ssl/certs /runtime/opt/prisma-openssl/ssl/
 
 FROM $LITELLM_BUILD_IMAGE AS pgbouncer-builder
-ARG PGBOUNCER_VERSION
-ARG PGBOUNCER_SHA256
 USER root
-RUN apk add --no-cache build-base pkgconf libevent-dev openssl-dev curl
-WORKDIR /build
-RUN curl -fsSL -o pgbouncer.tar.gz "https://www.pgbouncer.org/downloads/files/${PGBOUNCER_VERSION}/pgbouncer-${PGBOUNCER_VERSION}.tar.gz" && \
-    echo "${PGBOUNCER_SHA256}  pgbouncer.tar.gz" | sha256sum -c - && \
-    tar xzf pgbouncer.tar.gz --strip-components=1 && \
-    ./configure --prefix=/usr/local --with-openssl=/usr && \
-    make -j"$(nproc)" pgbouncer && \
-    install -m 0755 pgbouncer /usr/local/bin/pgbouncer
+# pgbouncer via wolfi (1.24.x) instead of compiling from pgbouncer.org: the
+# site's TLS chain is not in wolfi's CA bundle (build fails in some networks).
+RUN apk add --no-cache pgbouncer && \
+    install -m 0755 /usr/bin/pgbouncer /usr/local/bin/pgbouncer
 
 # Admin UI builder. Pinned to the build platform so the architecture-independent
 # Next.js static export compiles once natively even in a multi-arch build,
