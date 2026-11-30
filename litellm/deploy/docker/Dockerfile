@@ -34,6 +34,7 @@ USER root
 # pgbouncer via wolfi (1.24.x) instead of compiling from pgbouncer.org: the
 # site's TLS chain is not in wolfi's CA bundle (build fails in some networks).
 RUN apk add --no-cache pgbouncer && \
+    mkdir -p /usr/local/bin && \
     install -m 0755 /usr/bin/pgbouncer /usr/local/bin/pgbouncer
 
 # Admin UI builder. Pinned to the build platform so the architecture-independent
