@@ -9295,7 +9295,17 @@
       "model": "Modelo",
       "key": "Chave",
       "loading": "Carregando consumo",
-      "keysTruncated": "O ranking de chaves considera as 1.000 chaves com maior gasto. Os totais gerais incluem todas as chaves."
+      "keysTruncated": "O ranking de chaves considera as 1.000 chaves com maior gasto. Os totais gerais incluem todas as chaves.",
+      "rateMode": "Modo da cotação",
+      "automatic": "Automática (BCB)",
+      "manual": "Manual",
+      "quoteLoading": "Buscando a cotação do Banco Central…",
+      "quoteSource": "Banco Central do Brasil · PTAX de venda no fechamento",
+      "quoteValue": "1 USD = {{rate}} BRL · Publicada em {{date}} (Brasília)",
+      "quoteFailed": "Não foi possível atualizar a cotação. Se houver uma cotação carregada, ela continua exibida com a data de publicação. Tente novamente ou use o modo Manual.",
+      "automaticNote": "Usa o último fechamento disponível, inclusive o dia útil anterior em fins de semana e feriados. Atualiza a cada hora enquanto a página estiver aberta. A taxa estima todo o período selecionado; a cobrança continua em USD.",
+      "refreshQuote": "Atualizar cotação",
+      "rateUnavailable": "Cotação indisponível"
     }
   },
   "uiTheme": {

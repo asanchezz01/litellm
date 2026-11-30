@@ -91,6 +91,16 @@ describe("HomePage", () => {
     network.aggregated.mockReset().mockResolvedValue(activity);
     network.gateway.mockReset().mockResolvedValue({ total_successful_requests: 0, total_failed_requests: 0 });
     network.userInfo.mockReset().mockResolvedValue({ user_info: { max_budget: null } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(() =>
+        Promise.resolve(
+          Response.json({
+            value: [{ cotacaoVenda: 5.25, dataHoraCotacao: "2026-11-27 13:05:01.123456", tipoBoletim: "Fechamento" }],
+          }),
+        ),
+      ),
+    );
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -101,6 +111,7 @@ describe("HomePage", () => {
     expect(within(tables[0]!).getAllByRole("row")[1]).toHaveTextContent("gpt-6.1-sol");
     expect(within(tables[1]!).getAllByRole("row")[1]).toHaveTextContent("Key gpt-6.1-sol");
     await userEvent.click(screen.getByRole("radio", { name: "BRL" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Manual" }));
     const rate = screen.getByLabelText("BRL per USD");
     expect(rate).toHaveAttribute("aria-invalid", "true");
     fireEvent.change(rate, { target: { value: "5,25" } });
@@ -109,6 +120,21 @@ describe("HomePage", () => {
     expect(within(tables[0]!).getAllByText(/5\.25/)).toHaveLength(2);
     fireEvent.change(rate, { target: { value: "-1" } });
     expect(rate).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("loads and refreshes the automatic BCB quote, showing its source and publication date", async () => {
+    renderHome();
+    expect(await screen.findByText("$501.74")).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("radio", { name: "BRL" }));
+    expect(await screen.findByText(/2,634\.135/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Banco Central do Brasil/ })).toHaveAttribute(
+      "href",
+      expect.stringContaining("bcb.gov.br"),
+    );
+    expect(screen.getByText(/Published 11\/27\/26/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Refresh exchange rate" }));
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("loads the selected period and keeps non-admin usage scoped to the signed-in user", async () => {
@@ -122,6 +148,21 @@ describe("HomePage", () => {
     expect(request.startTime.getUTCHours()).toBe(0);
     expect(request.endTime.getTime() - request.startTime.getTime()).toBeGreaterThan(29 * 86400000);
     expect(request.endTime.getTime() - request.startTime.getTime()).toBeLessThan(30 * 86400000);
+  });
+
+  it("keeps the dated quote visible on refresh failure and allows manual conversion", async () => {
+    renderHome();
+    await screen.findByText("$501.74");
+    await userEvent.click(screen.getByRole("radio", { name: "BRL" }));
+    expect(await screen.findByText(/2,634\.135/)).toBeInTheDocument();
+    vi.mocked(fetch).mockImplementation(() => Promise.resolve(new Response("Unavailable", { status: 503 })));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh exchange rate" }));
+    expect(await screen.findByRole("alert", {}, { timeout: 5000 })).toHaveTextContent("Could not refresh");
+    expect(screen.getByText(/2,634\.135/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Manual" }));
+    fireEvent.change(screen.getByLabelText("BRL per USD"), { target: { value: "6" } });
+    expect(screen.getByText(/3,010\.44/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows a retry when loading fails and hides key creation for view-only users", async () => {

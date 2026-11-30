@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { fetchPtaxQuote, PTAX_SOURCE_URL } from "@/lib/http/ptax";
 import { House, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
@@ -24,12 +26,22 @@ export default function HomePage() {
   const [period, setPeriod] = useQueryState("homeDays", periodParser);
   const [currency, setCurrency] = useState<"USD" | "BRL">("USD");
   const [rate, setRate] = useState("");
-  const exchangeRate = Number(rate.replace(",", "."));
+  const [rateMode, setRateMode] = useState<"automatic" | "manual">("automatic");
+  const quoteOptions = {
+    queryKey: ["ptax", "USD-BRL", "closing"],
+    queryFn: ({ signal }: { signal: AbortSignal }) => fetchPtaxQuote(new Date(), signal),
+    enabled: currency === "BRL" && rateMode === "automatic",
+    staleTime: 60 * 60 * 1000,
+    refetchInterval: 60 * 60 * 1000,
+    retry: 1,
+  };
+  const quote = useQuery(quoteOptions);
+  const exchangeRate = rateMode === "automatic" ? quote.data?.rate ?? 0 : Number(rate.replace(",", "."));
   const validRate = Number.isFinite(exchangeRate) && exchangeRate > 0;
   const usage = useHomeUsage(Number(period));
   const number = (value: number) => new Intl.NumberFormat(i18n.language).format(value);
   const money = (value: number) => {
-    if (currency === "BRL" && !validRate) return t("home.consumption.rateRequired");
+    if (currency === "BRL" && !validRate) return t("home.consumption.rateUnavailable");
     return new Intl.NumberFormat(i18n.language, { style: "currency", currency, maximumFractionDigits: 4 }).format(
       value * (currency === "BRL" ? exchangeRate : 1),
     );
@@ -82,6 +94,17 @@ export default function HomePage() {
             onChange={setCurrency}
           />
           {currency === "BRL" && (
+            <Segmented
+              label={t("home.consumption.rateMode")}
+              value={rateMode}
+              options={[
+                { value: "automatic", label: t("home.consumption.automatic") },
+                { value: "manual", label: t("home.consumption.manual") },
+              ]}
+              onChange={setRateMode}
+            />
+          )}
+          {currency === "BRL" && rateMode === "manual" && (
             <label className="flex flex-col gap-1 text-sm">
               {t("home.consumption.exchangeRate")}
               <Input
@@ -97,9 +120,12 @@ export default function HomePage() {
         </div>
       </div>
       {currency === "BRL" && (
-        <p id="home-rate-note" className="text-sm text-muted-foreground">
-          {t(validRate ? "home.consumption.rateNote" : "home.consumption.rateRequired")}
-        </p>
+        <div id="home-rate-note" className="flex flex-col gap-2 text-sm text-muted-foreground" aria-live="polite">
+          {rateMode === "manual" && (
+            <p>{t(validRate ? "home.consumption.rateNote" : "home.consumption.rateRequired")}</p>
+          )}
+          {rateMode === "automatic" && <AutomaticQuote quote={quote} />}
+        </div>
       )}
       {usage.failed && (
         <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border p-4">
@@ -142,6 +168,47 @@ export default function HomePage() {
           )}
         </>
       )}
+    </>
+  );
+}
+
+function AutomaticQuote({ quote }: { quote: UseQueryResult<Awaited<ReturnType<typeof fetchPtaxQuote>>> }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <>
+      {quote.isPending && <p role="status">{t("home.consumption.quoteLoading")}</p>}
+      {quote.data && (
+        <p>
+          <a href={PTAX_SOURCE_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
+            {t("home.consumption.quoteSource")}
+          </a>
+          {" · "}
+          {t("home.consumption.quoteValue", {
+            rate: new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 4, maximumFractionDigits: 6 }).format(
+              quote.data.rate,
+            ),
+            date: new Intl.DateTimeFormat(i18n.language, {
+              dateStyle: "short",
+              timeZone: "America/Sao_Paulo",
+            }).format(new Date(quote.data.publishedAt)),
+          })}
+        </p>
+      )}
+      {quote.isError && (
+        <p role="alert" className="text-destructive">
+          {t("home.consumption.quoteFailed")}
+        </p>
+      )}
+      <p>{t("home.consumption.automaticNote")}</p>
+      <Button
+        className="self-start"
+        variant="outline"
+        size="sm"
+        disabled={quote.isFetching}
+        onClick={() => void quote.refetch()}
+      >
+        {t("home.consumption.refreshQuote")}
+      </Button>
     </>
   );
 }
