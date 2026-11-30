@@ -9273,6 +9273,29 @@
       "failed": "Falha ao carregar postagens",
       "retry": "Tentar novamente",
       "empty": "Nenhuma postagem ainda"
+    },
+    "consumption": {
+      "title": "Painel de consumo",
+      "period": "Período",
+      "days_one": "{{count}} dia",
+      "days_other": "{{count}} dias",
+      "currency": "Moeda de exibição",
+      "exchangeRate": "Reais por dólar (USD)",
+      "rateRequired": "Informe uma cotação positiva do dólar em reais.",
+      "rateNote": "Os valores em reais são estimativas com a cotação informada para todo o período. A cobrança continua em USD.",
+      "totalTokens": "Tokens",
+      "inputTokens": "Tokens de entrada",
+      "outputTokens": "Tokens de saída",
+      "cost": "Custo",
+      "daily": "Consumo diário de tokens",
+      "utc": "Totais diários agrupados em UTC.",
+      "byModel": "Tokens por modelo",
+      "byKey": "Tokens por chave",
+      "topTen": "Os 10 maiores consumos de tokens no período selecionado",
+      "model": "Modelo",
+      "key": "Chave",
+      "loading": "Carregando consumo",
+      "keysTruncated": "O ranking de chaves considera as 1.000 chaves com maior gasto. Os totais gerais incluem todas as chaves."
     }
   },
   "uiTheme": {

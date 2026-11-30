@@ -23,25 +23,27 @@ export interface HomeUsage {
   requestCountsPending: boolean;
   failed: boolean;
   budget: number | null;
+  keysTruncated: boolean;
   retry: () => void;
 }
 
-/** Last HOME_USAGE_DAYS of the signed-in user's view of usage: deployment-wide for admins, their own otherwise. */
-export function useHomeUsage(): HomeUsage {
+export function useHomeUsage(days = HOME_USAGE_DAYS): HomeUsage {
   const { accessToken, userRole, userId } = useAuthorized();
   const { data: currentUser } = useCurrentUser();
   const isAdmin = all_admin_roles.includes(userRole || "");
   const [attempt, setAttempt] = useState(0);
   const range = useMemo(() => {
     const endTime = new Date();
-    const startTime = new Date(endTime.getTime() - HOME_USAGE_DAYS * 24 * 60 * 60 * 1000);
+    const startTime = new Date(endTime);
+    startTime.setUTCHours(0, 0, 0, 0);
+    startTime.setUTCDate(startTime.getUTCDate() - days + 1);
     return { startTime, endTime };
-  }, []);
+  }, [days]);
 
   const request = useMemo<DailyActivityRequest | null>(
     () =>
       accessToken && (isAdmin || userId)
-        ? { accessToken, ...range, entityIds: isAdmin ? null : [userId as string] }
+        ? { accessToken, ...range, entityIds: isAdmin ? null : [userId as string], apiKeyLimit: 1000 }
         : null,
     [accessToken, isAdmin, range, userId],
   );
@@ -81,6 +83,7 @@ export function useHomeUsage(): HomeUsage {
     requestCountsPending: loading && gateway === null,
     failed,
     budget: currentUser?.max_budget ?? null,
+    keysTruncated: (data.metadata?.total_api_keys ?? 0) > (data.metadata?.api_key_limit ?? 1000),
     retry: () => setAttempt((n) => n + 1),
   };
 }

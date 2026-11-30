@@ -1,38 +1,59 @@
 "use client";
 
-import { ArrowRight, House, Plus, Rocket, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { House, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import useAuthorized from "@/app/(dashboard)/hooks/useAuthorized";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AreaChart } from "@/components/shared/charts";
 import { PageHeader, PageHeaderControls, PageHeaderTitle } from "@/components/shared/PageHeader";
+import { Panel, Segmented } from "@/app/(dashboard)/usage/_components/components/overview/Primitives";
 import { uiHref } from "@/utils/uiHref";
-import { Leaderboard, useBreakdown } from "@/app/(dashboard)/usage/_components/components/overview/BreakdownChart";
-import { Panel } from "@/app/(dashboard)/usage/_components/components/overview/Primitives";
-import UsageStatStrip from "@/app/(dashboard)/usage/_components/components/overview/UsageStatStrip";
-import { useBlogPosts } from "@/app/(dashboard)/hooks/blogPosts/useBlogPosts";
-import { cardProvider, cardSummary, cardTitle, formatPublishedOn, latestLaunches } from "./homeContent";
-import { Logo } from "@/components/molecules/logo/Logo";
-import UpdatesFeed from "./UpdatesFeed";
-import { HOME_USAGE_DAYS, useHomeUsage } from "./useHomeUsage";
+import { useHomeUsage } from "./useHomeUsage";
+import ConsumptionRanking from "./ConsumptionRanking";
 
-const LEADERBOARD = { metric: "tokens", dimension: "model_groups" } as const;
+const PERIODS = ["7", "30", "90"] as const;
+const periodParser = parseAsStringLiteral(PERIODS).withDefault("7");
 
 export default function HomePage() {
   const { t, i18n } = useTranslation();
   const { isViewOnly } = useAuthorized();
-  const usage = useHomeUsage();
-  const blog = useBlogPosts();
-  const launches = latestLaunches(blog.data?.posts ?? []);
-  const { series, ranking } = useBreakdown(usage.results, LEADERBOARD, 8);
+  const [period, setPeriod] = useQueryState("homeDays", periodParser);
+  const [currency, setCurrency] = useState<"USD" | "BRL">("USD");
+  const [rate, setRate] = useState("");
+  const exchangeRate = Number(rate.replace(",", "."));
+  const validRate = Number.isFinite(exchangeRate) && exchangeRate > 0;
+  const usage = useHomeUsage(Number(period));
+  const number = (value: number) => new Intl.NumberFormat(i18n.language).format(value);
+  const money = (value: number) => {
+    if (currency === "BRL" && !validRate) return t("home.consumption.rateRequired");
+    return new Intl.NumberFormat(i18n.language, { style: "currency", currency, maximumFractionDigits: 4 }).format(
+      value * (currency === "BRL" ? exchangeRate : 1),
+    );
+  };
+  const daily = [...usage.results]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((day) => ({
+      date: day.date,
+      input: day.metrics.prompt_tokens,
+      output: day.metrics.completion_tokens,
+    }));
+  const stats = [
+    { label: t("home.consumption.totalTokens"), value: number(usage.totals.tokens) },
+    { label: t("home.consumption.inputTokens"), value: number(usage.totals.inputTokens) },
+    { label: t("home.consumption.outputTokens"), value: number(usage.totals.outputTokens) },
+    { label: t("home.consumption.cost"), value: money(usage.totals.spend) },
+  ];
 
   return (
     <>
       <PageHeader>
         <PageHeaderTitle>
           <House />
-          {t("home.page.title")}
+          {t("home.consumption.title")}
         </PageHeaderTitle>
         {!isViewOnly && (
           <PageHeaderControls>
@@ -43,81 +64,84 @@ export default function HomePage() {
           </PageHeaderControls>
         )}
       </PageHeader>
-
-      <section aria-label={t("home.page.usageAria", { days: HOME_USAGE_DAYS })}>
-        {usage.failed ? (
-          <div className="flex items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3 text-sm">
-            <span className="text-destructive">{t("home.page.usageFailed")}</span>
-            <Button variant="outline" size="sm" onClick={usage.retry}>
-              {t("home.page.retry")}
-            </Button>
-          </div>
-        ) : (
-          <UsageStatStrip
-            results={usage.results}
-            totals={usage.totals}
-            loading={usage.loading}
-            requestCountsPending={usage.requestCountsPending}
-            budget={usage.budget}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <Segmented
+          label={t("home.consumption.period")}
+          value={period}
+          options={PERIODS.map((value) => ({ value, label: t("home.consumption.days", { count: Number(value) }) }))}
+          onChange={(value) => void setPeriod(value)}
+        />
+        <div className="flex flex-wrap items-end gap-4">
+          <Segmented
+            label={t("home.consumption.currency")}
+            value={currency}
+            options={[
+              { value: "USD", label: "USD" },
+              { value: "BRL", label: "BRL" },
+            ]}
+            onChange={setCurrency}
           />
-        )}
-      </section>
-
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(16rem,1fr)]">
-        <div className="flex min-w-0 flex-col gap-6">
-          {(blog.isLoading || launches.length > 0) && (
-            <section aria-labelledby="home-whats-new" data-testid="home-whats-new" className="flex flex-col gap-3">
-              <div>
-                <h2 id="home-whats-new" className="flex items-center gap-2 text-lg font-semibold">
-                  <Sparkles className="size-4 text-muted-foreground" />
-                  {t("home.page.whatsNew")}
-                </h2>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-3">
-                {blog.isLoading &&
-                  [0, 1, 2].map((i) => (
-                    <Skeleton key={i} className="h-40 rounded-xl" data-testid="home-whats-new-loading" />
-                  ))}
-                {launches.map((post) => {
-                  const provider = cardProvider(post);
-                  return (
-                    <a key={post.url} href={post.url} target="_blank" rel="noopener noreferrer" className="group">
-                      <Card className="h-full gap-3 px-4 py-4 transition-colors hover:bg-muted/40">
-                        <div className="flex size-9 items-center justify-center rounded-md bg-muted">
-                          {provider ? <Logo provider={provider} className="size-5" /> : <Rocket className="size-4" />}
-                        </div>
-                        <div className="line-clamp-2 text-base font-semibold leading-tight">{cardTitle(post)}</div>
-                        <p className="m-0 line-clamp-3 text-sm text-muted-foreground">{cardSummary(post)}</p>
-                        <div className="mt-auto flex items-center justify-between pt-1 text-xs text-muted-foreground">
-                          <span>{formatPublishedOn(post.date, i18n.language)}</span>
-                          <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
-                        </div>
-                      </Card>
-                    </a>
-                  );
-                })}
-              </div>
-            </section>
+          {currency === "BRL" && (
+            <label className="flex flex-col gap-1 text-sm">
+              {t("home.consumption.exchangeRate")}
+              <Input
+                className="w-40"
+                inputMode="decimal"
+                value={rate}
+                onChange={(event) => setRate(event.target.value)}
+                aria-invalid={!validRate}
+                aria-describedby="home-rate-note"
+              />
+            </label>
           )}
-
-          <Panel
-            title={t("home.page.leaderboard.title")}
-            subtitle={t("home.page.leaderboard.subtitle", { days: HOME_USAGE_DAYS })}
-            testId="home-leaderboard"
-          >
-            <Leaderboard
-              ranking={ranking}
-              series={series}
-              metric={LEADERBOARD.metric}
-              dimension={LEADERBOARD.dimension}
-              columns={2}
-              limit={10}
+        </div>
+      </div>
+      {currency === "BRL" && (
+        <p id="home-rate-note" className="text-sm text-muted-foreground">
+          {t(validRate ? "home.consumption.rateNote" : "home.consumption.rateRequired")}
+        </p>
+      )}
+      {usage.failed && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border p-4">
+          <span className="text-destructive">{t("home.page.usageFailed")}</span>
+          <Button variant="outline" onClick={usage.retry}>
+            {t("home.page.retry")}
+          </Button>
+        </div>
+      )}
+      {!usage.failed && usage.loading && (
+        <div role="status" aria-label={t("home.consumption.loading")}>
+          <Skeleton className="h-64 w-full" />
+        </div>
+      )}
+      {!usage.failed && !usage.loading && (
+        <>
+          <dl className="grid grid-cols-2 gap-6 border-y py-6 lg:grid-cols-4">
+            {stats.map((stat) => (
+              <div key={stat.label} className="min-w-0">
+                <dt className="text-sm text-muted-foreground">{stat.label}</dt>
+                <dd className="mt-2 break-words text-2xl font-semibold tabular-nums">{stat.value}</dd>
+              </div>
+            ))}
+          </dl>
+          <Panel title={t("home.consumption.daily")} subtitle={t("home.consumption.utc")}>
+            <AreaChart
+              data={daily}
+              index="date"
+              categories={["input", "output"]}
+              categoryLabels={{ input: t("home.consumption.inputTokens"), output: t("home.consumption.outputTokens") }}
+              valueFormatter={number}
             />
           </Panel>
-        </div>
-
-        <UpdatesFeed className="self-start" />
-      </div>
+          <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+            <ConsumptionRanking results={usage.results} dimension="models" money={money} />
+            <ConsumptionRanking results={usage.results} dimension="api_keys" money={money} />
+          </div>
+          {usage.keysTruncated && (
+            <p className="text-sm text-muted-foreground">{t("home.consumption.keysTruncated")}</p>
+          )}
+        </>
+      )}
     </>
   );
 }
