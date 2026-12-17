@@ -26,7 +26,8 @@ export default function HomePage() {
   const [expandedTables, setExpandedTables] = useState({ models: false, api_keys: false });
   const setTableExpanded = (dimension: keyof typeof expandedTables, expanded: boolean) =>
     setExpandedTables((current) => ({ ...current, [dimension]: expanded }));
-  const [currency, setCurrency] = useState<"USD" | "BRL">("USD");
+  const [selectedCurrency, setSelectedCurrency] = useState<"USD" | "BRL" | null>(null);
+  const currency = selectedCurrency ?? (i18n.language === "pt-BR" ? "BRL" : "USD");
   const [rate, setRate] = useState("");
   const [rateMode, setRateMode] = useState<"automatic" | "manual">("automatic");
   const quoteOptions = {
@@ -109,7 +110,7 @@ export default function HomePage() {
                 { value: "USD", label: "USD" },
                 { value: "BRL", label: "BRL" },
               ]}
-              onChange={setCurrency}
+              onChange={setSelectedCurrency}
             />
           </div>
           {currency === "BRL" && (

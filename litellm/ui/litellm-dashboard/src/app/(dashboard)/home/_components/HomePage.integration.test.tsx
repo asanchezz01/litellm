@@ -1,5 +1,7 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import i18next from "i18next";
+import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   DailyActivityAggregatedResponse,
@@ -9,6 +11,8 @@ import type {
 import { EMPTY_DAILY_ACTIVITY_METADATA } from "@/components/UsagePage/dailyActivityApi";
 import { all_admin_roles } from "@/utils/roles";
 import { formatDate } from "@/components/networking";
+import en from "@/i18n/locales/en.json";
+import ptBR from "@/i18n/locales/pt-BR.json";
 import { renderWithProviders, testQueryClient } from "../../../../../tests/test-utils";
 import HomePage from "./HomePage";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -124,6 +128,28 @@ describe("HomePage", () => {
     );
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it("defaults to BRL in Brazilian Portuguese and keeps a manually selected currency", async () => {
+    const locale = i18next.createInstance();
+    await locale.init({
+      lng: "pt-BR",
+      resources: { en: { translation: en }, "pt-BR": { translation: ptBR } },
+    });
+    renderWithProviders(
+      <I18nextProvider i18n={locale}>
+        <HomePage />
+      </I18nextProvider>,
+    );
+
+    expect(screen.getByRole("radio", { name: "BRL" })).toBeChecked();
+    expect(await screen.findByText(/R\$\s*2\.634,135/)).toBeInTheDocument();
+    await act(() => locale.changeLanguage("en"));
+    expect(screen.getByRole("radio", { name: "USD" })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: "BRL" }));
+    await userEvent.click(screen.getByRole("radio", { name: "USD" }));
+    await act(() => locale.changeLanguage("pt-BR"));
+    expect(screen.getByRole("radio", { name: "USD" })).toBeChecked();
+  });
 
   it("shows consumption, ranks models and keys by tokens, and converts costs to BRL", async () => {
     renderHome();
