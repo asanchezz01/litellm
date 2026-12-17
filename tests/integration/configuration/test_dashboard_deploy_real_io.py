@@ -92,13 +92,21 @@ def _compose_fixture(directory: Path, image: str, reject_new: bool) -> None:
         """const { readFileSync } = require('node:fs');
 const { createServer } = require('node:http');
 const root = process.env.LITELLM_UI_PATH;
+let healthResets = 2;
+let homeResets = root === '/baseline' ? 0 : 2;
 createServer((request, response) => {
   if (request.url === '/health/liveliness') {
+    if (healthResets-- > 0) {
+      return request.socket.resetAndDestroy();
+    }
     return response.end('healthy');
   }
   if (request.url !== '/ui/home/') {
     response.statusCode = 404;
     return response.end();
+  }
+  if (homeResets-- > 0) {
+    return request.socket.resetAndDestroy();
   }
   if (process.env.REJECT_NEW === '1' && root !== '/baseline') {
     return response.end('Unexpected dashboard');
@@ -137,7 +145,7 @@ ENTRYPOINT ["node", "/server.cjs"]
 
 
 @pytest.mark.parametrize("reject_new", [False, True], ids=["activates dashboard", "rolls back wrong dashboard"])
-def test_dashboard_deploy_verifies_the_served_home_and_preserves_other_services(
+def test_dashboard_deploy_recovers_from_connection_resets_and_verifies_the_served_home(
     tmp_path: Path, reject_new: bool
 ) -> None:
     if shutil.which("docker") is None or _run("docker", "compose", "version", cwd=tmp_path, check=False).returncode:
@@ -161,6 +169,7 @@ def test_dashboard_deploy_verifies_the_served_home_and_preserves_other_services(
         result: Final = _run(str(script), "fixture@local", str(target), cwd=checkout, env=settings, check=False)
         assert result.returncode == int(reject_new), result.stdout + result.stderr
         address: Final = _run(*project, "port", "litellm", "4000", cwd=target).stdout.strip()
+        assert _run("curl", "-fsS", f"http://{address}/health/liveliness", cwd=target).stdout == "healthy"
         home: Final = _run("curl", "-fsS", f"http://{address}/ui/home/", cwd=target).stdout
         assert home == (PREVIOUS_HOME if reject_new else NEW_HOME)
         assert _run(*project, "ps", "--quiet", "database", cwd=target).stdout.strip() == database

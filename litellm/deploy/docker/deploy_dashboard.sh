@@ -66,16 +66,19 @@ proxy_url() {
     printf 'http://127.0.0.1:%s' "${binding##*:}"
 }
 
-proxy_is_healthy() {
-    local proxy
+fetch_proxy() {
+    local path=$1 proxy
+    shift
     proxy=$(proxy_url) &&
-        curl -fsS --max-time 3 --retry 12 --retry-delay 2 --retry-connrefused "$proxy/health/liveliness" >/dev/null
+        curl -fsS --max-time 3 --retry 22 --retry-delay 2 --retry-max-time 45 --retry-all-errors "$@" "$proxy$path"
+}
+
+proxy_is_healthy() {
+    fetch_proxy /health/liveliness --output /dev/null
 }
 
 dashboard_matches() {
-    local proxy
-    proxy=$(proxy_url) &&
-        curl -fsS --max-time 5 -o "$stage/served.html" "$proxy/ui/home/" &&
+    fetch_proxy /ui/home/ --output "$stage/served.html" &&
         cmp -s "$stage/out/home/index.html" "$stage/served.html"
 }
 
